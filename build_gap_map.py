@@ -1,27 +1,4 @@
 
-"""
-DSFP Ground Floor Gap Map - build script
-=========================================
-Reads the two published Google Sheets, fills in / fixes coordinates,
-runs the gap + tenant-opportunity analysis, and writes index.html.
-
-Designed to run in GitHub Actions on a schedule (see .github/workflows/build-map.yml),
-but it runs the same way on your laptop:   python build_map.py
-
-Coordinate priority for every row (first one that applies wins):
-  1. data/coord_overrides.csv   - manual fixes (match by business name or street address)
-  2. PLACEMENT ZONES (below)    - multi-tenant buildings like the Ferry Building and
-                                  Embarcadero Center: tenants are spread across the
-                                  building instead of stacking on one point
-  3. lat/lng already in the sheet
-  4. data/geocode_cache.csv     - previous geocoder results (committed back by the Action)
-  5. US Census geocoder         - result is rejected if the matched street doesn't match
-  6. OpenStreetMap Nominatim    - fallback
-  7. otherwise the row is skipped and listed in the build log
-Any remaining rows that share the exact same point (e.g. several units at 1 Post St)
-are fanned out a few metres so every marker can be clicked.
-"""
-
 import hashlib
 import html
 import json
@@ -759,10 +736,16 @@ def build_map(biz, vac, analysis):
     m = folium.Map(location=[37.7920, -122.4000], zoom_start=16, tiles=None, max_zoom=20)
     # CARTO Positron goes to zoom 20 (the Esri canvas stopped at 16, so stacked
     # markers in the Ferry Building / Embarcadero Center could never be separated)
+        ESRI_ATTR = "Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS User Community"
     folium.TileLayer(
-        tiles="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-        attr='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-        name="Light", max_zoom=20, max_native_zoom=20, subdomains="abcd", control=False,
+        tiles="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+        attr=ESRI_ATTR, name="Light Gray", overlay=False, control=False,
+        max_zoom=20, max_native_zoom=16,
+    ).add_to(m)
+    folium.TileLayer(
+        tiles="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+        attr=ESRI_ATTR, name="Labels", overlay=True, control=False,
+        max_zoom=20, max_native_zoom=16,
     ).add_to(m)
     m.get_root().header.add_child(folium.Element(HEAD_HTML))
     m.get_root().html.add_child(folium.Element(circle_js()))
