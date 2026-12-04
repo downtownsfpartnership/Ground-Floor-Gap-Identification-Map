@@ -1,0 +1,5 @@
+match_on,value,lat,lng,note
+address,540 MONTGOMERY ST,37.794323416341,-122.402994651432,Census verified 2026-12-04 - sheet had 43 Sutter's coords
+address,564 MARKET ST,37.790292940806,-122.400255819407,Census verified 2026-12-04 - sheet had 43 Sutter's coords
+address,590 MARKET ST,37.78915,-122.40190,MANUAL ESTIMATE - no geocoder match; between 582 Market and Montgomery St - please verify
+address,545-559 PACIFIC AVE,37.79714022,-122.4044686,Same building as 555 Pacific Ave (existing sheet coords)
