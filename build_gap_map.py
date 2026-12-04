@@ -1,3 +1,4 @@
+
 """
 DSFP Ground Floor Gap Map - build script
 =========================================
@@ -164,6 +165,26 @@ SUFFIX = {"STREET": "ST", "AVENUE": "AVE", "CENTER": "CTR", "PLAZA": "PLZ", "BOU
           "PLACE": "PL", "ALLEY": "ALY", "DRIVE": "DR", "LANE": "LN", "ROAD": "RD"}
 
 
+ADDRESS_ALIASES = {"1 MARKET PLZ": "1 MARKET ST"}  # same building, two names
+
+
+def base_address(addr):
+    """Building-level address: '425-D Battery St' / '388 Market St Store #102' /
+    '475 Sansome Street' / '300A Pine St' -> '425 BATTERY ST' / '388 MARKET ST' / ..."""
+    s = street_key(addr)
+    s = re.split(r"\s(?:#|SUITES?\b|STE\.?\b|STORE\b|UNIT\b|RETAIL\b|APT\b|FL\b|FLOOR\b)", s)[0]
+    s = re.sub(r"#.*$", "", s)
+    s = re.sub(r"^(\d+)(?:-\d+|-?[A-Z])?\b", r"\1", s)       # 407-411 -> 407, 300A / 425-D -> 300 / 425
+    toks = [SUFFIX.get(t, t) for t in re.sub(r"[^A-Z0-9 ]", " ", s).split()]
+    # cut anything after the street suffix ('121 SPEAR ST B09', '425 BATTERY ST C')
+    for i, t in enumerate(toks[2:], start=2):
+        if t in SUFFIX.values():
+            toks = toks[:i + 1]
+            break
+    out = " ".join(toks)
+    return ADDRESS_ALIASES.get(out, out)
+
+
 def street_tokens(s):
     toks = re.sub(r"[^A-Z0-9 ]", " ", s.upper()).split()
     return [SUFFIX.get(t, t) for t in toks]
@@ -218,7 +239,7 @@ def save_cache(cache):
 
 def census_geocode(key):
     import requests
-    q = re.sub(r"^(\d+)-\d+", r"\1", key)  # '407-411 SANSOME ST' -> '407 SANSOME ST'
+    q = base_address(key)
     r = requests.get(
         "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress",
         params={"address": f"{q}, San Francisco, CA", "benchmark": "2020", "format": "json"},
@@ -235,7 +256,7 @@ def census_geocode(key):
 
 def nominatim_geocode(key):
     import requests
-    q = re.sub(r"^(\d+)-\d+", r"\1", key)
+    q = base_address(key)
     r = requests.get(
         "https://nominatim.openstreetmap.org/search",
         params={"q": f"{q}, San Francisco, CA", "format": "json", "limit": 1, "bounded": 1,
@@ -282,7 +303,7 @@ def resolve_coordinates(biz, vac, offline=False):
     # QA: different street addresses sharing identical sheet coordinates = copy/paste error
     has = allrows.dropna(subset=["lat", "lng"])
     for (la, ln), g in has.groupby([has["lat"].round(6), has["lng"].round(6)]):
-        keys = sorted(set(g["_key"]) - {""})
+        keys = sorted(set(g["_key"].map(base_address)) - {""})
         if len(keys) > 1 and not any(re.search(z["pattern"], k) for z in ZONES for k in keys):
             note(f"Sheet coords {la},{ln} shared by different addresses: {', '.join(keys)} - check them")
 
