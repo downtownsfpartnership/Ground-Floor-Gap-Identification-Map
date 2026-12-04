@@ -54,14 +54,18 @@ ZONES = [
      "kind": "line", "center": (37.79500, -122.39670), "bearing": 82, "half_len_m": 40, "side_m": 10},
     {"name": "Four Embarcadero Center", "pattern": r"^\s*4\s+EMBARCADERO (?:CTR|CENTER)\b",
      "kind": "line", "center": (37.79510, -122.39535), "bearing": 82, "half_len_m": 40, "side_m": 10},
+    # Piers: placed at the shore end of each pier (where the entrances are), spaced along the
+    # Embarcadero by their official addresses (sf.gov pier list: Pier 1 = 200, 1 1/2 = 234,
+    # 3 = 284, 5 = 364 The Embarcadero), anchored on the Ferry Building and Coqueta (Pier 5).
+    # Multiple tenants are lined up along the pier (bearing 50 = out toward the bay).
     {"name": "Pier 1 1/2", "pattern": r"\bPIER 1 ?(?:1/2|½|\.5)",
-     "kind": "point", "center": (37.79850, -122.39550), "radius_m": 8},
+     "kind": "line", "center": (37.79683, -122.394906), "bearing": 50, "half_len_m": 12, "side_m": 0},
     {"name": "Pier 1", "pattern": r"\bPIER 1\b",
-     "kind": "point", "center": (37.79780, -122.39470), "radius_m": 8},
+     "kind": "line", "center": (37.796376, -122.394461), "bearing": 50, "half_len_m": 12, "side_m": 0},
     {"name": "Pier 3", "pattern": r"\bPIER 3\b",
-     "kind": "point", "center": (37.79920, -122.39630), "radius_m": 10},
+     "kind": "line", "center": (37.797498, -122.395561), "bearing": 50, "half_len_m": 15, "side_m": 0},
     {"name": "Pier 5", "pattern": r"\bPIER 5\b",
-     "kind": "point", "center": (37.80010, -122.39720), "radius_m": 8},
+     "kind": "line", "center": (37.798566, -122.396609), "bearing": 50, "half_len_m": 12, "side_m": 0},
     {"name": "One Maritime Plaza", "pattern": r"\b1 MARITIME (?:PLZ|PLAZA)\b",
      "kind": "point", "center": (37.79585, -122.39960), "radius_m": 8},
     {"name": "Ferry Plaza", "pattern": r"\b1 FERRY (?:PLZ|PLAZA)\b",
@@ -586,6 +590,7 @@ HEAD_HTML = """
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+  .leaflet-tile-pane { filter: grayscale(100%) brightness(1.06) contrast(0.88); }
   @font-face { font-family:'Quasimoda'; src:url('./Quasimoda-Medium.woff2') format('woff2'); font-weight:500; font-style:normal; }
 </style>
 """
@@ -733,18 +738,13 @@ def build_map(biz, vac, analysis):
     import folium
 
     m = folium.Map(location=[37.7920, -122.4000], zoom_start=16, tiles=None, max_zoom=20)
-    # Esri Light Gray (no API key). Real tiles stop at zoom 16; max_native_zoom=16 +
-    # max_zoom=20 lets Leaflet enlarge them so stacked buildings can be zoomed into.
-    ESRI_ATTR = "Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS User Community"
+    # OpenStreetMap tiles: no API key, sharp down to zoom 19.
+    # The CSS in HEAD_HTML greys out the tile layer only, so markers keep their colours.
     folium.TileLayer(
-        tiles="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
-        attr=ESRI_ATTR, name="Light Gray", overlay=False, control=False,
-        max_zoom=20, max_native_zoom=16,
-    ).add_to(m)
-    folium.TileLayer(
-        tiles="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-        attr=ESRI_ATTR, name="Labels", overlay=True, control=False,
-        max_zoom=20, max_native_zoom=16,
+        tiles="https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        attr='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        name="Base", overlay=False, control=False,
+        max_zoom=20, max_native_zoom=19,
     ).add_to(m)
     m.get_root().header.add_child(folium.Element(HEAD_HTML))
     m.get_root().html.add_child(folium.Element(circle_js()))
