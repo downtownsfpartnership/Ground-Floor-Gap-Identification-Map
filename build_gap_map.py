@@ -764,8 +764,8 @@ def legend_html(updated, n_biz, n_vac):
     return f"""
 <div style="position:fixed;bottom:32px;left:32px;z-index:1000;background:white;border-radius:12px;box-shadow:0 8px 32px rgba(0,32,92,0.18);font-family:'Inter','Quasimoda',sans-serif;overflow:hidden;min-width:190px">
   <div style="background:{NAVY};color:white;padding:10px 14px 8px 14px">
-    <div style="font-size:11px;font-weight:700;letter-spacing:1px;opacity:.7">DOWNTOWN SF GROUND FLOOR MAP</div>
-    <div style="font-size:13px;font-weight:700">Ground Floor Gap Identification</div>
+    <div style="font-size:12px;font-weight:500;opacity:.8">Downtown SF Partnership</div>
+    <div style="font-size:16px;font-weight:700;line-height:1.3">Ground Floor Gap Map</div>
   </div>
   <div style="padding:12px 14px">
     <div style="font-size:10px;font-weight:700;letter-spacing:.8px;color:#AAA;margin-bottom:7px">BUSINESS TYPE</div>
@@ -793,6 +793,7 @@ def legend_html(updated, n_biz, n_vac):
     </div>
     <div style="height:1px;background:#F0EEF8;margin:10px 0"></div>
     <div style="font-size:10px;color:#999;line-height:1.5">{n_biz} businesses · {n_vac} vacancies<br>Updated {updated}</div>
+    <div style="font-size:10px;color:#999;margin-top:6px">Made by Annoushqa Bobde</div>
   </div>
 </div>
 """
