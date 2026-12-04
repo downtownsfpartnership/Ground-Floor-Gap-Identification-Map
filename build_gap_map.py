@@ -1,4 +1,3 @@
-
 import hashlib
 import html
 import json
@@ -734,9 +733,9 @@ def build_map(biz, vac, analysis):
     import folium
 
     m = folium.Map(location=[37.7920, -122.4000], zoom_start=16, tiles=None, max_zoom=20)
-    # CARTO Positron goes to zoom 20 (the Esri canvas stopped at 16, so stacked
-    # markers in the Ferry Building / Embarcadero Center could never be separated)
-        ESRI_ATTR = "Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS User Community"
+    # Esri Light Gray (no API key). Real tiles stop at zoom 16; max_native_zoom=16 +
+    # max_zoom=20 lets Leaflet enlarge them so stacked buildings can be zoomed into.
+    ESRI_ATTR = "Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS User Community"
     folium.TileLayer(
         tiles="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
         attr=ESRI_ATTR, name="Light Gray", overlay=False, control=False,
