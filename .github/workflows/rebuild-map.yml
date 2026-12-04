@@ -2,7 +2,7 @@ name: Rebuild map from sheets
 
 on:
   schedule:
-    - cron: '7 */2 * * *'
+    - cron: '7 */12 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -21,9 +21,9 @@ jobs:
   rebuild:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
           cache: pip
@@ -48,8 +48,13 @@ jobs:
           done
           if git diff --staged --quiet; then
             echo "No changes"
-          else
-            git commit -m "Auto-update map from sheets"
-            git pull --rebase origin main
-            git push
+            exit 0
           fi
+          git commit -m "Auto-update map from sheets"
+          for i in 1 2 3; do
+            git pull --rebase -X theirs origin main && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 5
+          done
+          echo "Push failed after 3 tries"
+          exit 1
