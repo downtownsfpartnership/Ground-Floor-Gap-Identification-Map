@@ -217,6 +217,41 @@ def save_cache(cache):
     pd.DataFrame(rows, columns=["key", "lat", "lng", "source", "matched"]).to_csv(CACHE_CSV, index=False)
 
 
+EAS_URL = "https://data.sf.gov/resource/3mea-di5p.json"  # SF Enterprise Addressing System (parcel-based points)
+
+
+def eas_lookup(addresses):
+    """Batch-look up building-level addresses ('388 MARKET ST') in the City's EAS dataset.
+    Returns {address: (lat, lng)} for the ones found. No API key needed."""
+    import requests
+    found = {}
+    addresses = sorted(set(a for a in addresses if a))
+    headers = {}
+    if os.environ.get("SODA_APP_TOKEN"):
+        headers["X-App-Token"] = os.environ["SODA_APP_TOKEN"]
+    for i in range(0, len(addresses), 40):
+        batch = addresses[i:i + 40]
+        quoted = ",".join("'" + a.replace("'", "''") + "'" for a in batch)
+        params = {"$select": "address,latitude,longitude", "$where": f"address in({quoted})", "$limit": 5000}
+        for attempt in range(4):
+            r = requests.get(EAS_URL, params=params, headers=headers, timeout=60)
+            if r.status_code == 429:
+                time.sleep(5 * (attempt + 1))
+                continue
+            r.raise_for_status()
+            break
+        for rec in r.json():
+            try:
+                lat, lng = float(rec["latitude"]), float(rec["longitude"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            a = str(rec.get("address", "")).upper().strip()
+            if a and a not in found and in_bbox(lat, lng):
+                found[a] = (lat, lng)
+        time.sleep(0.5)
+    return found
+
+
 def census_geocode(key):
     import requests
     q = base_address(key)
@@ -324,13 +359,42 @@ def resolve_coordinates(biz, vac, offline=False):
             allrows.loc[idx, ["lat", "lng"]] = offset_m(clat, clng, north, east)
             allrows.loc[idx, "coord_source"] = f"zone: {z['name']}"
 
-    # 3. sheet
+    # 3. City EAS address points (parcel-based; Census/sheet points sit on the street centreline)
+    cache = load_cache()
+    cache_dirty = False
+    todo = allrows["coord_source"] == ""
+    allrows["_base"] = allrows["_addr"].map(base_address)
+    bases = sorted(set(allrows.loc[todo, "_base"]) - {""})
+    unknown = [b for b in bases if f"EAS|{b}" not in cache]
+    if unknown and not offline:
+        try:
+            hits = eas_lookup(unknown)
+            for b in unknown:
+                if b in hits:
+                    cache[f"EAS|{b}"] = {"key": f"EAS|{b}", "lat": str(hits[b][0]), "lng": str(hits[b][1]),
+                                         "source": "eas", "matched": b}
+                else:
+                    cache[f"EAS|{b}"] = {"key": f"EAS|{b}", "lat": "", "lng": "", "source": "eas-miss", "matched": ""}
+            cache_dirty = True
+            note(f"City address lookup (EAS): {len(hits)} of {len(unknown)} new addresses matched")
+        except Exception as e:  # noqa: BLE001
+            note(f"EAS lookup failed, falling back to sheet/Census coordinates: {e}")
+    for b in bases:
+        c = cache.get(f"EAS|{b}")
+        if c and c.get("lat"):
+            m = todo & (allrows["_base"] == b)
+            allrows.loc[m, ["lat", "lng"]] = [float(c["lat"]), float(c["lng"])]
+            allrows.loc[m, "coord_source"] = "eas"
+    eas_miss = sorted(b for b in bases if not (cache.get(f"EAS|{b}") or {}).get("lat"))
+    if eas_miss and not offline:
+        note("Not in City address data (using sheet/Census point instead): " + ", ".join(eas_miss[:40])
+             + (" ..." if len(eas_miss) > 40 else ""))
+
+    # 4. sheet
     sheet_mask = (allrows["coord_source"] == "") & allrows["lat"].notna() & allrows["lng"].notna()
     allrows.loc[sheet_mask, "coord_source"] = "sheet"
 
-    # 4-6. cache / census / nominatim
-    cache = load_cache()
-    cache_dirty = False
+    # 5-7. cache / census / nominatim
     for key in sorted(set(allrows.loc[allrows["coord_source"] == "", "_key"]) - {""}):
         hit = cache.get(key)
         src = "cache"
