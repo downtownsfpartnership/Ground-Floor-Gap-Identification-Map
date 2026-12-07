@@ -799,6 +799,185 @@ def legend_html(updated, n_biz, n_vac):
 """
 
 
+def parse_sqft(v):
+    try:
+        return int(float(re.sub(r"[^0-9.]", "", str(v))))
+    except ValueError:
+        return None
+
+
+def vacancy_meta(row, marker_var, ranked):
+    def txt(v):
+        return "" if blank(v) else str(v).strip()
+    types = [t.strip() for t in txt(row.get("Type")).split(",") if t.strip()]
+    return {
+        "m": marker_var,
+        "lat": float(row["lat"]), "lng": float(row["lng"]),
+        "address": txt(row.get("Address")) or txt(row.get("_addr")),
+        "types": types,
+        "sqft": parse_sqft(row.get("Sq ft")),
+        "primary": ranked[0]["group"], "secondary": ranked[1]["group"],
+        "leasing": txt(row.get("Leasing Firm")),
+        "contact": txt(row.get("Contact")),
+        "former": txt(row.get("Aide-Memoire")),
+        "notes": txt(row.get("Notes")),
+    }
+
+
+SQFT_BANDS = [("", "Any size"), ("0-1000", "Under 1,000 sf"), ("1000-3000", "1,000 – 3,000 sf"),
+              ("3000-6000", "3,000 – 6,000 sf"), ("6000-", "6,000+ sf")]
+
+
+def search_panel_html(vac_meta, map_var):
+    groups = list(opportunity_groups)
+    types = sorted({t for v in vac_meta for t in v["types"]})
+    opt = lambda val, label: f'<option value="{html.escape(val)}">{html.escape(label)}</option>'
+    group_opts = opt("", "Any tenant fit") + "".join(opt(g, g) for g in groups)
+    type_opts = opt("", "Any space type") + "".join(opt(t, t) for t in types)
+    size_opts = "".join(opt(v, l) for v, l in SQFT_BANDS)
+    data = json.dumps(vac_meta).replace("</", "<\\/")
+    css = f"""
+<style>
+  #gm-panel {{ position:fixed; top:14px; left:50%; transform:translateX(-50%); z-index:1001; width:min(720px, calc(100vw - 120px));
+    background:white; border-radius:12px; box-shadow:0 8px 32px rgba(0,32,92,0.18); font-family:'Inter','Quasimoda',sans-serif; padding:10px 12px; }}
+  #gm-search-wrap {{ position:relative; }}
+  #gm-search {{ width:100%; box-sizing:border-box; border:1px solid #E5E1F0; border-radius:8px; padding:9px 12px 9px 34px; font-size:13px; font-family:inherit; outline:none; }}
+  #gm-search:focus {{ border-color:{PURPLE}; }}
+  #gm-search-wrap .fa-search {{ position:absolute; left:12px; top:50%; transform:translateY(-50%); color:#AAA; font-size:13px; }}
+  #gm-results {{ position:absolute; top:calc(100% + 4px); left:0; right:0; background:white; border-radius:8px; box-shadow:0 8px 24px rgba(0,32,92,0.18);
+    max-height:320px; overflow-y:auto; display:none; z-index:1002; }}
+  .gm-result {{ padding:8px 12px; cursor:pointer; border-bottom:1px solid #F4F3FA; }}
+  .gm-result:hover, .gm-result.gm-active {{ background:#F8F6FF; }}
+  .gm-result .gm-addr {{ font-size:13px; font-weight:600; color:{NAVY}; }}
+  .gm-result .gm-sub {{ font-size:11px; color:#888; margin-top:2px; }}
+  #gm-filters {{ display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; align-items:center; }}
+  #gm-filters select {{ border:1px solid #E5E1F0; border-radius:14px; padding:5px 10px; font-size:12px; font-family:inherit; color:#444; background:white; cursor:pointer; }}
+  #gm-filters select.gm-on {{ border-color:{NAVY}; background:{NAVY}; color:white; }}
+  #gm-filters label {{ font-size:12px; color:#555; display:flex; align-items:center; gap:4px; cursor:pointer; }}
+  #gm-count {{ font-size:11px; color:#888; margin-left:auto; }}
+  #gm-reset {{ font-size:11px; color:{PURPLE}; background:none; border:none; cursor:pointer; font-weight:700; font-family:inherit; }}
+  @media (max-width: 700px) {{ #gm-panel {{ width:calc(100vw - 24px); top:8px; }} }}
+</style>"""
+    body = f"""
+<div id="gm-panel">
+  <div id="gm-search-wrap">
+    <i class="fas fa-search"></i>
+    <input id="gm-search" type="text" autocomplete="off"
+           placeholder="Search vacancies by address, leasing firm, broker or former tenant…">
+    <div id="gm-results"></div>
+  </div>
+  <div id="gm-filters">
+    <select id="gm-fit">{group_opts}</select>
+    <label title="Only match the Primary Opportunity"><input type="checkbox" id="gm-primary"> Primary only</label>
+    <select id="gm-type">{type_opts}</select>
+    <select id="gm-size">{size_opts}</select>
+    <span id="gm-count"></span>
+    <button id="gm-reset" type="button">Reset</button>
+  </div>
+</div>"""
+    js = """
+<script>
+(function() {
+  var VAC = __DATA__;
+  var MAPVAR = "__MAP__";
+  function norm(s) { return (s || "").toLowerCase(); }
+  function el(id) { return document.getElementById(id); }
+
+  function passesFilters(v) {
+    var fit = el("gm-fit").value, prim = el("gm-primary").checked;
+    var type = el("gm-type").value, size = el("gm-size").value;
+    if (fit && !(v.primary === fit || (!prim && v.secondary === fit))) return false;
+    if (type && v.types.indexOf(type) === -1) return false;
+    if (size) {
+      if (v.sqft === null) return false;
+      var p = size.split("-"), lo = p[0] ? +p[0] : 0, hi = p[1] ? +p[1] : Infinity;
+      if (v.sqft < lo || v.sqft >= hi) return false;
+    }
+    return true;
+  }
+
+  function applyFilters() {
+    var map = window[MAPVAR], shown = 0;
+    VAC.forEach(function(v) {
+      var mk = window[v.m]; if (!mk) return;
+      v.visible = passesFilters(v);
+      if (v.visible) { shown++; if (!map.hasLayer(mk)) mk.addTo(map); }
+      else if (map.hasLayer(mk)) { mk.closePopup(); map.removeLayer(mk); }
+    });
+    el("gm-count").textContent = "Showing " + shown + " of " + VAC.length + " vacancies";
+    ["gm-fit", "gm-type", "gm-size"].forEach(function(id) { el(id).classList.toggle("gm-on", !!el(id).value); });
+    renderResults();
+  }
+
+  function haystack(v) {
+    return norm([v.address, v.leasing, v.contact, v.former, v.notes, v.types.join(" "), v.primary].join(" | "));
+  }
+
+  var active = -1, current = [];
+  function renderResults() {
+    var q = norm(el("gm-search").value).trim(), box = el("gm-results");
+    if (!q) { box.style.display = "none"; current = []; return; }
+    var terms = q.split(/\\s+/);
+    current = VAC.filter(function(v) {
+      if (!v.visible) return false;
+      var h = haystack(v);
+      return terms.every(function(t) { return h.indexOf(t) !== -1; });
+    }).slice(0, 30);
+    active = current.length ? 0 : -1;
+    if (!current.length) {
+      box.innerHTML = '<div class="gm-result"><div class="gm-sub">No vacancies match' +
+                      (el("gm-fit").value || el("gm-type").value || el("gm-size").value ? ' with the current filters' : '') + '</div></div>';
+    } else {
+      box.innerHTML = current.map(function(v, i) {
+        var sub = [v.sqft ? v.sqft.toLocaleString() + " sf" : "", v.types.join(", "), "Fit: " + v.primary, v.leasing]
+                  .filter(Boolean).join(" · ");
+        return '<div class="gm-result' + (i === active ? ' gm-active' : '') + '" data-i="' + i + '">' +
+               '<div class="gm-addr">' + esc(v.address) + '</div><div class="gm-sub">' + esc(sub) + '</div></div>';
+      }).join("");
+    }
+    box.style.display = "block";
+  }
+  function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+
+  function go(v) {
+    var map = window[MAPVAR], mk = window[v.m]; if (!mk) return;
+    el("gm-results").style.display = "none";
+    el("gm-search").value = v.address;
+    map.setView([v.lat, v.lng], 18);
+    setTimeout(function() { mk.openPopup(); }, 350);
+  }
+
+  document.addEventListener("DOMContentLoaded", function() {
+    var box = el("gm-results"), input = el("gm-search");
+    // keep map from zooming/panning when using the panel
+    if (window.L) { L.DomEvent.disableClickPropagation(el("gm-panel")); L.DomEvent.disableScrollPropagation(el("gm-panel")); }
+    input.addEventListener("input", renderResults);
+    input.addEventListener("focus", renderResults);
+    input.addEventListener("keydown", function(e) {
+      if (!current.length) return;
+      if (e.key === "ArrowDown") { active = Math.min(active + 1, current.length - 1); e.preventDefault(); }
+      else if (e.key === "ArrowUp") { active = Math.max(active - 1, 0); e.preventDefault(); }
+      else if (e.key === "Enter") { if (active >= 0) go(current[active]); return; }
+      else if (e.key === "Escape") { box.style.display = "none"; return; }
+      else return;
+      box.querySelectorAll(".gm-result").forEach(function(n, i) { n.classList.toggle("gm-active", i === active); });
+    });
+    box.addEventListener("click", function(e) {
+      var n = e.target.closest(".gm-result"); if (n && n.dataset.i !== undefined) go(current[+n.dataset.i]);
+    });
+    document.addEventListener("click", function(e) { if (!el("gm-search-wrap").contains(e.target)) box.style.display = "none"; });
+    ["gm-fit", "gm-primary", "gm-type", "gm-size"].forEach(function(id) { el(id).addEventListener("change", applyFilters); });
+    el("gm-reset").addEventListener("click", function() {
+      el("gm-fit").value = ""; el("gm-type").value = ""; el("gm-size").value = "";
+      el("gm-primary").checked = false; input.value = ""; applyFilters();
+    });
+    applyFilters();
+  });
+})();
+</script>""".replace("__DATA__", data).replace("__MAP__", map_var)
+    return css + body + js
+
+
 def build_map(biz, vac, analysis):
     import folium
 
@@ -846,12 +1025,13 @@ def build_map(biz, vac, analysis):
         </div>
       </div>"""
 
+    vac_meta = []
     for i, (_, row) in enumerate(vac.iterrows()):
         nearby = {k: analysis[dist[i] <= mi] for k, mi in RADII_MI.items()}
         ranked = score_groups(nearby)
         gap_tables = {k: build_gap_table(nearby[k], f"Within {mi:.2f} mi") for k, mi in RADII_MI.items()}
         popup = vacancy_popup(row, build_opportunity_card(ranked[0], ranked[1]), gap_tables)
-        folium.Marker(
+        marker = folium.Marker(
             location=[row["lat"], row["lng"]],
             popup=folium.Popup(popup, max_width=380),
             tooltip=f'<span style="color:{VAC_RED};font-weight:700">⬟ VACANT</span> &nbsp;'
@@ -860,8 +1040,10 @@ def build_map(biz, vac, analysis):
             icon=folium.DivIcon(html=vac_icon_html, icon_size=(30, 30), icon_anchor=(12, 24), popup_anchor=(0, -26)),
             z_index_offset=1000,
         ).add_to(m)
+        vac_meta.append(vacancy_meta(row, marker.get_name(), ranked))
 
     m.get_root().html.add_child(folium.Element(wiring_js(m.get_name())))
+    m.get_root().html.add_child(folium.Element(search_panel_html(vac_meta, m.get_name())))
     updated = datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%b %d, %Y %I:%M %p PT")
     m.get_root().html.add_child(folium.Element(legend_html(updated, len(biz), len(vac))))
     m.get_root().header.add_child(folium.Element("<title>DSFP Ground Floor Gap Map</title>"))
