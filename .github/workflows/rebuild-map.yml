@@ -2,7 +2,7 @@ name: Rebuild map from sheets
 
 on:
   schedule:
-    - cron: '7 */12 * * *'
+    - cron: '7 */2 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  pages: write
 
 concurrency:
   group: rebuild-map
@@ -30,15 +31,18 @@ jobs:
 
       - run: pip install -r requirements.txt
 
+      # Scheduled runs skip the rebuild if the sheets haven't changed.
+      # Manual runs and code/override commits always rebuild.
       - name: Build map
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
-            python build_gap_map.py --force
-          else
+          if [ "${{ github.event_name }}" = "schedule" ]; then
             python build_gap_map.py
+          else
+            python build_gap_map.py --force
           fi
 
       - name: Commit and push if changed
+        id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
@@ -47,14 +51,23 @@ jobs:
             [ -f "$f" ] && git add "$f"
           done
           if git diff --staged --quiet; then
-            echo "No changes"
+            echo "No changes - nothing to publish."
             exit 0
           fi
           git commit -m "Auto-update map from sheets"
           for i in 1 2 3; do
-            git pull --rebase -X theirs origin main && git push && exit 0
+            if git pull --rebase -X theirs origin main && git push; then
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             git rebase --abort 2>/dev/null || true
             sleep 5
           done
           echo "Push failed after 3 tries"
           exit 1
+
+      - name: Publish to GitHub Pages
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/pages/builds"
