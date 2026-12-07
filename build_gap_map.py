@@ -29,19 +29,13 @@ OUTPUT_HTML = ROOT / "index.html"
 BIZ_ADDR_COL = "FULL ADDRESS"
 VAC_ADDR_COLS = ["clean_address", "Address"]  # first one present is used
 
-# Only these statuses count toward the gap / opportunity analysis
-# (the brief says "nearby ACTIVE businesses"). All businesses are still drawn on the map.
 ANALYSIS_STATUSES = {"open", "active"}
 
-# Sanity box around downtown SF - geocoder hits outside this are rejected
 BBOX = {"lat_min": 37.780, "lat_max": 37.806, "lng_min": -122.412, "lng_max": -122.385}
 
 RADII_MI = {"005": 0.05, "010": 0.10, "015": 0.15}
 MI_TO_M = 1609.344
 
-# Multi-tenant buildings. "line" zones spread tenants along a corridor
-# (two rows, alternating sides, ordered by unit/shop number then name).
-# "point" zones fan tenants in a small circle. Adjust centres/lengths if needed.
 ZONES = [
     {"name": "Ferry Building Marketplace", "pattern": r"\bFERRY (?:BUILDING|BLDG)\b",
      "kind": "line", "center": (37.795575, -122.393675), "bearing": 135, "half_len_m": 80, "side_m": 7,
@@ -54,10 +48,6 @@ ZONES = [
      "kind": "line", "center": (37.79500, -122.39670), "bearing": 82, "half_len_m": 40, "side_m": 10},
     {"name": "Four Embarcadero Center", "pattern": r"^\s*4\s+EMBARCADERO (?:CTR|CENTER)\b",
      "kind": "line", "center": (37.79510, -122.39535), "bearing": 82, "half_len_m": 40, "side_m": 10},
-    # Piers: placed at the shore end of each pier (where the entrances are), spaced along the
-    # Embarcadero by their official addresses (sf.gov pier list: Pier 1 = 200, 1 1/2 = 234,
-    # 3 = 284, 5 = 364 The Embarcadero), anchored on the Ferry Building and Coqueta (Pier 5).
-    # Multiple tenants are lined up along the pier (bearing 50 = out toward the bay).
     {"name": "Pier 1 1/2", "pattern": r"\bPIER 1 ?(?:1/2|½|\.5)",
      "kind": "line", "center": (37.79683, -122.394906), "bearing": 50, "half_len_m": 12, "side_m": 0},
     {"name": "Pier 1", "pattern": r"\bPIER 1\b",
@@ -114,7 +104,7 @@ opportunity_groups = {
 }
 CLUSTER_GROUPS = {"Restaurant", "Bar", "Fashion & Retail", "Home / Living Retail"}
 
-QA = []  # build-log notes, also written to the GitHub Actions run summary
+QA = []
 
 
 def note(msg):
