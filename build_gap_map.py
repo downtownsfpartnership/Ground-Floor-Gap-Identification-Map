@@ -791,7 +791,7 @@ def legend_html(updated, n_biz, n_vac):
       </div>
     </div>
     <div style="height:1px;background:#F0EEF8;margin:10px 0"></div>
-    <div style="font-size:10px;color:#999;line-height:1.5">{n_biz} businesses · {n_vac} vacancies<br>Updated {updated}</div>
+    <div style="font-size:10px;color:#999;line-height:1.5">{n_biz} businesses and {n_vac} vacancies<br>Updated {updated}</div>
     <div style="font-size:10px;color:#999;margin-top:6px">Made by Annoushqa Bobde</div>
   </div>
 </div>
@@ -1034,7 +1034,7 @@ def build_map(biz, vac, analysis):
             location=[row["lat"], row["lng"]],
             popup=folium.Popup(popup, max_width=380),
             tooltip=f'<span style="color:{VAC_RED};font-weight:700">⬟ VACANT</span> &nbsp;'
-                    f'<span style="color:#333">{esc(row.get("Address"), esc(row.get("_addr")))}</span> '
+                    f'<span style="color:#333">{esc(row.get("Address"), esc(row.get("_addr")))}</span>',
             icon=folium.DivIcon(html=vac_icon_html, icon_size=(30, 30), icon_anchor=(12, 24), popup_anchor=(0, -26)),
             z_index_offset=1000,
         ).add_to(m)
