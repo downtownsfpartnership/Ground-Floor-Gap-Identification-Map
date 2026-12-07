@@ -778,7 +778,6 @@ def legend_html(updated, n_biz, n_vac):
       </div>
       <span style="font-size:12px;color:#333">Vacant Unit</span>
     </div>
-    <div style="font-size:10px;color:#AAA;padding-left:28px;margin-bottom:8px">Click for tenant fit</div>
     <div style="height:1px;background:#F0EEF8;margin:10px 0"></div>
     <div style="font-size:10px;font-weight:700;letter-spacing:.8px;color:#AAA;margin-bottom:7px">RADIUS RINGS</div>
     <div style="display:flex;flex-direction:column;gap:4px">{rings}</div>
@@ -863,7 +862,7 @@ def search_panel_html(vac_meta, map_var):
   <div id="gm-search-wrap">
     <i class="fas fa-search"></i>
     <input id="gm-search" type="text" autocomplete="off"
-           placeholder="Search vacancies by address, leasing firm, broker or former tenant…">
+           placeholder="Search vacancies">
     <div id="gm-results"></div>
   </div>
   <div id="gm-filters">
@@ -1036,7 +1035,6 @@ def build_map(biz, vac, analysis):
             popup=folium.Popup(popup, max_width=380),
             tooltip=f'<span style="color:{VAC_RED};font-weight:700">⬟ VACANT</span> &nbsp;'
                     f'<span style="color:#333">{esc(row.get("Address"), esc(row.get("_addr")))}</span> '
-                    f'<span style="color:#888;font-size:11px">- click for tenant fit</span>',
             icon=folium.DivIcon(html=vac_icon_html, icon_size=(30, 30), icon_anchor=(12, 24), popup_anchor=(0, -26)),
             z_index_offset=1000,
         ).add_to(m)
